@@ -3,6 +3,7 @@ test/
 .gitignore
 eslint.config.js
 CONTRIBUTING.md
+AGENTS.md
 CLAUDE.md
 CHANGELOG.md
 .agent-readiness-history/
