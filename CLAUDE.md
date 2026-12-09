@@ -1,5 +1,7 @@
 # CLAUDE.md
 
+@AGENTS.md
+
 ## Project Overview
 
 @canonry/agent-readiness — an open-source website agent readiness audit engine and single umbrella Claude Code / ClawHub skill. Scores how well AI agents and answer engines can reach, read, and cite a site across 16 factors. Formerly `@canonry/aeo-audit` (and `@ainyc/aeo-audit` before that); the CHANGELOG keeps the old names in past entries.
