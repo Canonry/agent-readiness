@@ -1,5 +1,11 @@
 # Changelog
 
+## 8.3.0 (2026-12-23)
+
+### Added
+
+- **Schema Completeness checks `VacationRental` markup against Google's vacation rental properties.** Until now a vacation rental was only checked as a LocalBusiness, so a page could pass while Search Console listed missing fields. `schema-completeness.vacation-rental.required-missing` names what Google requires and the page lacks (`identifier`, `name`, at least 8 distinct images, coordinates with 5 decimal places, `containsPlace` and its `occupancy.value`, and `datePublished` on any review). `schema-completeness.vacation-rental.recommended-missing` names what Google recommends, such as `containsPlace.bed`, `containsPlace.numberOfBathroomsTotal`, `address.streetAddress`, `additionalType` and `aggregateRating`. A page with neither gap gets `schema-completeness.vacation-rental.complete`. The check covers rentals at the top level, in `@graph`, or under a page's `mainEntity` or `about`, joins nodes that share an `@id`, and skips a rental the page only mentions by name. It does not check `brand`, which is a Hotel Center ID, or what the photos show. This factor's score changes on pages with `VacationRental` markup; other pages are unchanged.
+
 ## 8.2.0 (2026-11-10)
 
 ### Added

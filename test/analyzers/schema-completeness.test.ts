@@ -186,3 +186,153 @@ describe('LocalBusiness subtypes', () => {
     expect(findingsFor(analyze(block), 'local-business')).toEqual([])
   })
 })
+
+describe('VacationRental', () => {
+  // Synthetic rental with everything Google requires and recommends.
+  const place = {
+    '@type': 'Accommodation',
+    additionalType: 'EntirePlace',
+    occupancy: { '@type': 'QuantitativeValue', value: 6 },
+    amenityFeature: [{ '@type': 'LocationFeatureSpecification', name: 'wifi', value: true }],
+    bed: [{ '@type': 'BedDetails', typeOfBed: 'Queen', numberOfBeds: 3 }],
+    floorSize: { '@type': 'QuantitativeValue', value: 1400, unitCode: 'FTK' },
+    numberOfBathroomsTotal: 2.5,
+    numberOfBedrooms: 3,
+    numberOfRooms: 6,
+  }
+  const rental = {
+    '@context': 'https://schema.org',
+    '@type': 'VacationRental',
+    '@id': 'https://example.com/#rental',
+    identifier: 'juniper-cove-cottage',
+    additionalType: 'Cottage',
+    name: 'Juniper Cove Cottage',
+    description: 'A three-bedroom cottage on the harbor.',
+    image: Array.from({ length: 8 }, (_, i) => `https://example.com/photo-${i}.jpg`),
+    geo: { '@type': 'GeoCoordinates', latitude: 43.65912, longitude: -70.25681 },
+    address: { '@type': 'PostalAddress', streetAddress: '12 Harbor Road', addressLocality: 'Port Alder', addressRegion: 'ME', postalCode: '04001', addressCountry: 'US' },
+    checkinTime: '16:00:00-05:00',
+    checkoutTime: '10:00:00-05:00',
+    knowsLanguage: 'en-US',
+    aggregateRating: { '@type': 'AggregateRating', ratingValue: 4.8, reviewCount: 12 },
+    review: [{ '@type': 'Review', author: { '@type': 'Person', name: 'A. Guest' }, datePublished: '2026-05-01' }],
+    containsPlace: place,
+  }
+  const COMPLETE = [{
+    type: 'found',
+    code: 'schema-completeness.vacation-rental.complete',
+    message: 'VacationRental schema has the properties Google requires and recommends.',
+  }]
+  const messages = (result: AnalysisResult) => findingsFor(result, 'vacation-rental').map((finding) => finding.message)
+  const without = (node: object, ...props: string[]) => Object.fromEntries(Object.entries(node).filter(([key]) => !props.includes(key)))
+
+  it('passes a complete rental', () => {
+    expect(findingsFor(analyze(rental), 'vacation-rental')).toEqual(COMPLETE)
+  })
+
+  it('names every gap Search Console reported for a real rental site', () => {
+    const result = analyze({
+      '@context': 'https://schema.org',
+      '@graph': [{ '@type': 'WebSite', name: 'Juniper Cove' }, {
+        ...without(rental, 'additionalType', 'aggregateRating', 'identifier'),
+        image: rental.image.slice(0, 3),
+        geo: { '@type': 'GeoCoordinates', latitude: 43.66, longitude: -70.26 },
+        address: without(rental.address, 'streetAddress'),
+        containsPlace: {
+          ...without(place, 'numberOfBathroomsTotal', 'amenityFeature', 'bed'),
+          occupancy: { '@type': 'QuantitativeValue', minValue: 4, maxValue: 6 },
+        },
+      }],
+    })
+    expect(messages(result)).toEqual([
+      'VacationRental schema lacks properties Google requires: identifier, image (needs at least 8), latitude (needs at least 5 decimal places), longitude (needs at least 5 decimal places), containsPlace.occupancy.value.',
+      'VacationRental schema lacks properties Google recommends: additionalType, aggregateRating, address.streetAddress, containsPlace.amenityFeature, containsPlace.bed, containsPlace.numberOfBathroomsTotal.',
+    ])
+    expect(result.recommendations.join(' ')).toContain('not ones from Airbnb')
+    expect(result.score).toBeLessThan(analyze(rental).score)
+  })
+
+  it('counts distinct images, whether URLs or ImageObjects', () => {
+    const repeated = analyze({ ...rental, image: Array(8).fill('https://example.com/photo.jpg') })
+    expect(messages(repeated)).toEqual(['VacationRental schema lacks properties Google requires: image (needs at least 8).'])
+    const objects = rental.image.map((url) => ({ '@type': 'ImageObject', url }))
+    expect(findingsFor(analyze({ ...rental, image: objects }), 'vacation-rental')).toEqual(COMPLETE)
+  })
+
+  it.each<[string, unknown, unknown, boolean]>([
+    ['a number whose trailing zeros JSON dropped', 43.659, -70.25681, true],
+    ['five-decimal strings', '43.65910', '-70.25680', true],
+    ['a rounded string beside a precise one', '43.659', '-70.25681', false],
+    ['a pair of four-decimal numbers', 43.6591, -70.2568, false],
+    ['a pair of two-decimal numbers', 43.66, -70.26, false],
+  ])('judges the precision of %s', (_what, latitude, longitude, precise) => {
+    expect(findingsFor(analyze({ ...without(rental, 'geo'), latitude, longitude }), 'vacation-rental').map((finding) => finding.code)).toEqual([
+      precise ? 'schema-completeness.vacation-rental.complete' : 'schema-completeness.vacation-rental.required-missing',
+    ])
+  })
+
+  it('follows @id references and schema.org type URLs', () => {
+    const result = analyze(
+      { '@type': 'WebPage', about: { '@id': 'https://example.com/#rental', '@type': 'VacationRental' } },
+      { '@graph': [{ ...rental, '@type': ['LodgingBusiness', 'https://schema.org/VacationRental'], containsPlace: ref('#house') }, { ...place, '@id': '#house' }] },
+    )
+    expect(findingsFor(result, 'vacation-rental')).toEqual(COMPLETE)
+  })
+
+  it('reports a gap in any rental on the page', () => {
+    const result = analyze({ '@graph': [rental, { ...without(rental, 'identifier'), '@id': '#second' }] })
+    expect(messages(result)).toEqual(['VacationRental schema lacks properties Google requires: identifier.'])
+  })
+
+  it('does not ask other lodging for vacation rental properties', () => {
+    expect(findingsFor(analyze({ ...rental, '@type': 'Hotel' }), 'vacation-rental')).toEqual([])
+  })
+
+  it('does not judge a rental the page only mentions', () => {
+    const stub = { '@type': 'VacationRental', '@id': 'https://example.com/#rental', name: 'Juniper Cove Cottage' }
+    const story = { '@type': 'BlogPosting', headline: 'A weekend away', about: stub }
+    expect(findingsFor(analyze({ '@graph': [story, rental] }), 'vacation-rental')).toEqual(COMPLETE)
+    expect(findingsFor(analyze(story), 'vacation-rental')).toEqual([])
+    // The same few properties at the top level are the page's own, incomplete rental.
+    expect(findingsFor(analyze(stub), 'vacation-rental')[0].code).toBe('schema-completeness.vacation-rental.required-missing')
+  })
+
+  it('joins one rental split across JSON-LD blocks', () => {
+    const { '@type': type, '@id': id, name, image, ...rest } = rental
+    expect(findingsFor(analyze({ '@type': type, '@id': id, name, image }, { ...rest, '@type': type, '@id': '/#rental' }), 'vacation-rental')).toEqual(COMPLETE)
+  })
+
+  it('reads single values wrapped in arrays or linked by @id', () => {
+    const wrapped = { ...rental, geo: [rental.geo], address: [rental.address], containsPlace: [{ ...place, occupancy: [place.occupancy] }] }
+    expect(findingsFor(analyze(wrapped), 'vacation-rental')).toEqual(COMPLETE)
+    const linked = { ...rental, geo: ref('#geo'), address: ref('#address'), image: rental.image.map((_, i) => ref(`#photo-${i}`)) }
+    const parts = [{ ...rental.geo, '@id': '#geo' }, { ...rental.address, '@id': '#address' }, ...rental.image.map((contentUrl, i) => ({ '@type': 'ImageObject', '@id': `#photo-${i}`, contentUrl }))]
+    expect(findingsFor(analyze({ '@graph': [linked, ...parts] }), 'vacation-rental')).toEqual(COMPLETE)
+    expect(messages(analyze(linked))[0]).toContain('image (needs at least 8), latitude, longitude')
+  })
+
+  it.each<[string, Record<string, unknown>, string]>([
+    ['no containsPlace', { containsPlace: undefined }, 'requires: containsPlace.'],
+    ['an occupancy that is not a number', { containsPlace: { ...place, occupancy: { value: 'six' } } }, 'requires: containsPlace.occupancy.value.'],
+    ['one of two places without a guest limit', { containsPlace: [place, without(place, 'occupancy')] }, 'requires: containsPlace.occupancy.value.'],
+    ['one of two places without beds', { containsPlace: [place, without(place, 'bed')] }, 'recommends: containsPlace.bed.'],
+    ['a bed with no count', { containsPlace: { ...place, bed: { '@type': 'BedDetails', typeOfBed: 'Queen' } } }, 'recommends: containsPlace.bed (needs numberOfBeds and typeOfBed).'],
+    ['an undated review', { review: without(rental.review[0], 'datePublished') }, 'requires: review.datePublished.'],
+    ['blank and empty values', { identifier: ' ', knowsLanguage: [], aggregateRating: {} }, 'requires: identifier.'],
+  ])('reports %s', (_what, change, expected) => {
+    expect(messages(analyze({ ...rental, ...change }))[0]).toContain(expected)
+  })
+
+  it('scores on required gaps, then on the share of recommended properties, by the weakest rental', () => {
+    // Every result averages the same LocalBusiness check with this one.
+    const complete = analyze(rental).score
+    const fewGaps = analyze(without(rental, 'review', 'aggregateRating')).score
+    const thin = { ...without(rental, 'review', 'aggregateRating', 'checkinTime', 'checkoutTime', 'knowsLanguage'), '@id': '#thin' }
+    const manyGaps = analyze(thin).score
+    const requiredGap = analyze(without(rental, 'identifier')).score
+    expect(fewGaps).toBe(complete)
+    expect(manyGaps).toBe(complete - 20)
+    expect(requiredGap).toBeLessThan(manyGaps)
+    expect(analyze({ '@graph': [rental, thin] }).score).toBe(manyGaps)
+  })
+})
