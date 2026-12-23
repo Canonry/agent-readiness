@@ -1,5 +1,6 @@
 import { clampScore, createSchemaRefResolver, describeRecommendedSchemas, detectSiteCategory, findSchemaByType, isNodeReference } from './helpers.js'
 import { pageBusinessNodes } from '../local-business.js'
+import { pageVacationRentals, vacationRentalGaps } from '../vacation-rental.js'
 import type { AnalysisResult, AuditContext, StructuredDataEntry } from '../types.js'
 
 interface BestSchemaMatch {
@@ -100,6 +101,37 @@ export function analyzeSchemaCompleteness(context: AuditContext): AnalysisResult
       checksScore += 25
       findings.push({ type: 'missing', code: 'schema-completeness.local-business.low', message: `LocalBusiness schema is only ${Math.round(pct * 100)}% complete.` })
       recommendations.push('Expand LocalBusiness schema with address, telephone, openingHours, geo, etc.')
+    }
+  }
+
+  // Google's vacation rental properties, which the LocalBusiness list above does
+  // not cover. Several rentals on a page score as the weakest one, and a property
+  // is listed when any of them lacks it.
+  const rentals = pageVacationRentals(structuredData, context.url, resolveRef).map((node) => vacationRentalGaps(node, resolveRef))
+  if (rentals.length > 0) {
+    checksRun += 1
+    const required = [...new Set(rentals.flatMap((gaps) => gaps.required))]
+    const recommended = [...new Set(rentals.flatMap((gaps) => gaps.recommended))]
+    const coverage = Math.min(...rentals.map((gaps) => gaps.recommendedCoverage))
+
+    if (required.length > 0) {
+      checksScore += 25
+      findings.push({ type: 'missing', code: 'schema-completeness.vacation-rental.required-missing', message: `VacationRental schema lacks properties Google requires: ${required.join(', ')}.` })
+      recommendations.push(`Add the VacationRental properties Google requires: ${required.join(', ')}.`)
+    } else {
+      checksScore += coverage >= 0.75 ? 100 : 60
+    }
+
+    if (recommended.length > 0) {
+      findings.push({ type: 'info', code: 'schema-completeness.vacation-rental.recommended-missing', message: `VacationRental schema lacks properties Google recommends: ${recommended.join(', ')}.` })
+      const reviews = recommended.some((prop) => prop === 'aggregateRating' || prop === 'review')
+        ? ' Mark up only ratings and reviews collected on this site, not ones from Airbnb or another platform.'
+        : ''
+      recommendations.push(`Add the VacationRental properties Google recommends, where they are true of the property: ${recommended.join(', ')}.${reviews}`)
+    }
+
+    if (required.length === 0 && recommended.length === 0) {
+      findings.push({ type: 'found', code: 'schema-completeness.vacation-rental.complete', message: 'VacationRental schema has the properties Google requires and recommends.' })
     }
   }
 

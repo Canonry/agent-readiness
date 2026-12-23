@@ -116,6 +116,9 @@ These are comparison findings, namespaced under `site` rather than a single-page
 - `schema-completeness.local-business.strong`
 - `schema-completeness.local-business.partial`
 - `schema-completeness.local-business.low`
+- `schema-completeness.vacation-rental.required-missing`: a `VacationRental` lacks something Google requires: `identifier`, `name`, 8 images, coordinates with 5 decimal places, `containsPlace` with an occupancy, or a date on each review.
+- `schema-completeness.vacation-rental.recommended-missing`: it lacks properties Google recommends, such as `containsPlace.bed` or `address.streetAddress`. The message lists them.
+- `schema-completeness.vacation-rental.complete`: neither gap. `brand`, a Hotel Center ID, and what the photos show are not checked.
 - `schema-completeness.faqpage.strong`
 - `schema-completeness.faqpage.partial`
 - `schema-completeness.faqpage.low`
