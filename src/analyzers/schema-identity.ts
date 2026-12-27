@@ -336,11 +336,14 @@ interface BusinessCheck {
 
 function checkBusiness(node: StructuredDataEntry, type: string, page: PageIdentity): BusinessCheck {
   const primary = readNames(node, 'name')
-  const names = [...primary, ...readNames(node, 'alternateName'), ...readNames(node, 'legalName')]
-  const verdicts = names.map((name) => nameOnPage(name, page)).filter((verdict) => verdict !== undefined)
+  const others = [...readNames(node, 'alternateName'), ...readNames(node, 'legalName')]
+  const primaryVerdicts = primary.map((name) => nameOnPage(name, page))
   let named: boolean | undefined
-  if (primary.length && verdicts.length && (page.title || page.h1s.length)) {
-    named = verdicts.some(Boolean) ? true : page.words >= MIN_WORDS_FOR_ABSENCE ? false : undefined
+  if (primary.length && (page.title || page.h1s.length)) {
+    // Any of the names shows the page is about this business. Only the main
+    // name can show it is not: a page rarely spells out a former or legal name.
+    if (primaryVerdicts.includes(true) || others.some((name) => nameOnPage(name, page))) named = true
+    else if (primaryVerdicts.includes(false) && page.words >= MIN_WORDS_FOR_ABSENCE) named = false
   }
 
   // A different country only counts with positive evidence of where the page

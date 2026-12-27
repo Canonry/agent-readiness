@@ -200,6 +200,34 @@ describe('schema identity', () => {
     expect(identity({ ...ownPage, schema: { '@type': 'Hotel', name: 'The Inn & Suites' } })).toEqual([])
   })
 
+  describe('a hotel named after its own site, whose markup keeps a former name', () => {
+    const room = {
+      url: 'https://juniperhotel.example/rooms/room-10',
+      title: 'Garden Room • Juniper Hotel',
+      h1: 'Garden Room',
+      body: `${FILLER}<footer><p>12 Harbor Road, Port Alder, ME 04001. © 2026 Juniper Hotel.</p></footer>`,
+    }
+    const hotel = { ...ownInn, '@type': 'Hotel', name: 'Juniper Hotel' }
+
+    it.each(['alternateName', 'legalName'])('does not flag a page that leaves out its %s', (property) => {
+      expect(codes({ ...room, schema: { ...hotel, [property]: 'Marrowby' } })).toEqual([])
+    })
+
+    it('still flags markup that names a different hotel', () => {
+      const [finding] = identity({ ...room, schema: { ...hotel, name: 'Mirador Azul Hotel', alternateName: 'Marrowby' } })
+      expect(finding?.code).toBe('entity-consistency.schema-identity.mismatch')
+      expect(finding?.message).toBe(
+        'JSON-LD Hotel "Mirador Azul Hotel" does not match this page.'
+        + ' Name: not found in the title "Garden Room • Juniper Hotel", the H1 "Garden Room" or the page text.',
+      )
+    })
+
+    it('still counts the other name when the page uses it', () => {
+      expect(codes({ ...room, h1: 'Garden Room at Marrowby', schema: { ...hotel, alternateName: 'Marrowby' } }))
+        .toEqual(['entity-consistency.schema-identity.ok'])
+    })
+  })
+
   it('does not call a name missing when the page has too little text or no title and H1 to judge', () => {
     const schema = { '@type': 'Hotel', name: 'Hotel Mirador Azul' }
     expect(identity({ title: 'Deluxe King Room', h1: 'Deluxe King Room', body: '<div id="app"></div>', schema })).toEqual([])
