@@ -1,5 +1,11 @@
 # Changelog
 
+## 8.3.1 (2026-12-27)
+
+### Fixed
+
+- **A former or legal name the page leaves out is no longer a schema identity mismatch by itself.** When a business is named after its own site, such as "Juniper Hotel" on juniperhotel.example, its name has nothing distinctive to look for and is not judged. The check then judged only `alternateName` and `legalName`, so a hotel whose markup kept a former name got `entity-consistency.schema-identity.mismatch` on every page that did not mention it, although the title carried the current name. Now only the main `name` can be missing; the other names still count as a match when the page uses them. Scores are unchanged.
+
 ## 8.3.0 (2026-12-23)
 
 ### Added
